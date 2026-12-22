@@ -1,0 +1,62 @@
+{
+  "criteria": [
+    {
+      "id": "AC1",
+      "tests": [
+        "AC1: lists threads idle for exactly the days or more, oldest first, with title, URL and last update",
+        "AC1: the days asked for are the days used",
+        "AC1: a thread the list leaves out is included, without count or tree",
+        "AC1: a thread only the list gives is included",
+        "AC1: the later of the two update times decides",
+        "AC1: a list of more than 500 threads is read in full",
+        "the recipe answers both agreed phrases"
+      ]
+    },
+    {
+      "id": "AC2",
+      "tests": [
+        "AC2: the first run says there is nothing to compare with",
+        "AC2: a second run lists new and updated threads, and keeps the ones gone",
+        "AC2: nothing changed is said so",
+        "AC2: a higher count is not an update when the list was behind or had none",
+        "AC2: each run compares with the one just before",
+        "AC2: when the answer can't be written, what is new stays new"
+      ]
+    },
+    {
+      "id": "AC3",
+      "tests": [
+        "AC3: titles the same but for case and outer spaces are repeats"
+      ]
+    },
+    {
+      "id": "AC4",
+      "tests": [
+        "AC4: with a query, only threads matching it are listed and compared",
+        "AC4: each query has its own snapshots, whatever its spacing",
+        "AC4: my own unarchived threads are searched unless the query says otherwise",
+        "AC4: more than 100 matches are read in steps by day",
+        "AC4: a before: in the query still holds past the first 100"
+      ]
+    },
+    {
+      "id": "AC5",
+      "tests": [
+        "AC5: nothing idle gives no items, and the rest is still kept",
+        "the recipe shows the answer's text, and the agreed empty answer"
+      ]
+    },
+    {
+      "id": "AC6",
+      "tests": [
+        "AC6: amp is only ever asked to list and search threads",
+        "the real caller passes arguments as they are and gives the exit code"
+      ],
+      "manual": {
+        "check": "Ran the workflow twice in a throwaway swamp repo with a stand-in amp that records its subcommand: 2 list and 2 search calls, nothing else. Read the source: one Deno.Command, always amp threads list|search --json, no fetch.",
+        "by": "independent reviewer",
+        "passed": true
+      }
+    }
+  ]
+}
