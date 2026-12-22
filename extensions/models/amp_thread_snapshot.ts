@@ -18,17 +18,29 @@
  * @module
  */
 import { z } from "npm:zod@4";
+import { type Amp, realAmp } from "./_lib/amp.ts";
+import { answerText } from "./_lib/answer.ts";
+import {
+  type Changes,
+  changesSince,
+  idleThreads,
+  repeatedTitles,
+} from "./_lib/compare.ts";
+import {
+  type Reading,
+  ReadingSchema,
+  readThreads,
+  ThreadSchema,
+} from "./_lib/read.ts";
 
 /** Settings fixed once per model instance by the builder, not the person running it. */
-export const GlobalArgsSchema = z.object({
-
-});
+export const GlobalArgsSchema = z.object({});
 /** The settings, as the run method receives them. */
 export type GlobalArgs = z.infer<typeof GlobalArgsSchema>;
 
 /** Arguments for `run` — one per specification input. */
 export const RunArgsSchema = z.object({
-  days: z.number().int().default(7).describe(
+  days: z.number().int().min(0).default(7).describe(
     "How many days without an update make a thread idle.",
   ),
   query: z.string().default("").describe(
@@ -43,19 +55,62 @@ export type RunArgs = z.infer<typeof RunArgsSchema>;
  */
 export const ResultSchema = z.object({
   args: RunArgsSchema,
-  items: z.array(z.unknown()),
+  items: z.array(z.object({
+    text: z.string().describe("The whole answer, with its line breaks"),
+  })).describe(
+    "The answer as one item, because the recipe engine shows 20 items at most; none when no thread is idle that long",
+  ),
   ranAt: z.iso.datetime(),
+  snapshot: z.object({
+    query: z.string(),
+    takenAt: z.iso.datetime(),
+    previousTakenAt: z.iso.datetime().nullable().describe(
+      "When the previous snapshot of this query was taken; null when there is none to compare with",
+    ),
+    partial: z.boolean().describe(
+      "True when Amp did not return every thread, now or the time before",
+    ),
+    counts: z.object({
+      threads: z.number().int(),
+      idle: z.number().int(),
+      new: z.number().int(),
+      updated: z.number().int(),
+      gone: z.number().int(),
+      repeats: z.number().int(),
+    }),
+    idle: z.array(ThreadSchema).describe("Oldest first"),
+    new: z.array(ThreadSchema),
+    updated: z.array(ThreadSchema),
+    gone: z.array(ThreadSchema).describe(
+      "In the previous snapshot and not in this one",
+    ),
+    repeats: z.array(
+      z.object({ title: z.string(), threads: z.array(ThreadSchema) }),
+    ),
+  }).nullable().describe("What the answer is made from, in full"),
 });
 /** One run's result, as written to the result resource. */
 export type Result = z.infer<typeof ResultSchema>;
 
+/** Reads the threads with the given amp and clock. */
+export function runWith(
+  args: RunArgs,
+  amp: Amp,
+  now?: () => number,
+  deadlineMs?: number,
+): Promise<Reading> {
+  return readThreads(args.query, amp, now, deadlineMs);
+}
+
 /**
- * List my Amp threads with the signed-in amp CLI, all of them or those matching a search query, keep a dated snapshot, and report the idle threads, what is new, updated or gone since the previous snapshot of the same query, and titles that repeat, without changing any thread.
- *
- * TODO(draft): implement. Returns no items until then.
+ * Reads my Amp threads, all of them or those matching the query. It changes no
+ * thread. The method compares the reading with the snapshot before, and keeps it.
  */
-export function run(_args: RunArgs, _settings: GlobalArgs): Promise<unknown[]> {
-  return Promise.resolve([]);
+export async function run(
+  args: RunArgs,
+  _settings: GlobalArgs,
+): Promise<Reading[]> {
+  return [await runWith(args, realAmp)];
 }
 
 /** What the run method calls. Tests swap `run` here to check the wiring without the real behaviour. */
@@ -63,11 +118,111 @@ export const behaviour = { run };
 
 interface MethodContext {
   globalArgs: GlobalArgs;
+  logger?: {
+    info: (message: string, values: Record<string, unknown>) => void;
+  };
   writeResource: (
     specName: string,
     name: string,
     data: Record<string, unknown>,
   ) => Promise<{ name: string }>;
+  // swamp always gives these; the generated test, which stubs `run`, does not.
+  modelType?: unknown;
+  modelId?: string;
+  createFileWriter?: (
+    specName: string,
+    name: string,
+  ) => { writeText: (text: string) => Promise<{ name: string }> };
+  dataRepository?: {
+    getContent: (
+      type: unknown,
+      modelId: string,
+      name: string,
+    ) => Promise<Uint8Array | null>;
+  };
+}
+
+/** The name one query's snapshots are kept under. */
+export async function snapshotName(query: string): Promise<string> {
+  const hash = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(query),
+  );
+  const hex = [...new Uint8Array(hash)].map((b) =>
+    b.toString(16).padStart(2, "0")
+  ).join("");
+  return `snapshot-${hex.slice(0, 16)}`;
+}
+
+/** Reads and writes the kept snapshot of one query. */
+async function kept(context: MethodContext, query: string) {
+  const { createFileWriter, dataRepository, modelType, modelId } = context;
+  if (!createFileWriter || !dataRepository || modelId === undefined) {
+    throw new Error("swamp gave this run no way to read or keep snapshots");
+  }
+  const name = await snapshotName(query);
+  return {
+    // Read as bytes: readResource would resolve a title that looks like a
+    // vault reference.
+    read: async (): Promise<Reading | "unreadable" | null> => {
+      const bytes = await dataRepository.getContent(modelType, modelId, name);
+      if (bytes === null) return null;
+      try {
+        return ReadingSchema.parse(JSON.parse(new TextDecoder().decode(bytes)));
+      } catch {
+        return "unreadable";
+      }
+    },
+    write: (reading: Reading) =>
+      createFileWriter("snapshot", name).writeText(JSON.stringify(reading)),
+  };
+}
+
+const NOTHING: Changes = { new: [], updated: [], gone: [] };
+
+/** The answer and the full findings of one reading. */
+function findings(
+  args: RunArgs,
+  reading: Reading,
+  before: Reading | "unreadable" | null,
+): Pick<Result, "items" | "snapshot"> {
+  const previous = before === "unreadable" ? null : before;
+  const changes = previous && changesSince(previous, reading);
+  const idle = idleThreads(reading, args.days);
+  const repeats = repeatedTitles(reading.threads);
+  const partial = reading.partial || (previous?.partial ?? false);
+  const previousTakenAt = previous?.takenAt ?? null;
+  const text = answerText({
+    days: args.days,
+    idle,
+    previousTakenAt,
+    previousUnreadable: before === "unreadable",
+    changes,
+    repeats,
+    partial: reading.partial,
+    previousPartial: previous?.partial ?? false,
+  });
+  const all = changes ?? NOTHING;
+  return {
+    items: text === null ? [] : [{ text }],
+    snapshot: {
+      query: reading.query,
+      takenAt: reading.takenAt,
+      previousTakenAt,
+      partial,
+      counts: {
+        threads: reading.threads.length,
+        idle: idle.length,
+        new: all.new.length,
+        updated: all.updated.length,
+        gone: all.gone.length,
+        repeats: repeats.length,
+      },
+      idle,
+      ...all,
+      repeats,
+    },
+  };
 }
 
 /** The `@puddleworks/amp-thread-snapshot` model: one `run` method that writes one result. */
@@ -84,16 +239,41 @@ export const model = {
       garbageCollection: 20,
     },
   },
+  files: {
+    snapshot: {
+      description:
+        "One snapshot of the threads one query gave, as JSON. Named by the query; each run adds a version, and the next run compares with the latest.",
+      contentType: "application/json",
+      lifetime: "infinite" as const,
+      garbageCollection: 365,
+    },
+  },
   methods: {
     run: {
       description:
         "List my Amp threads with the signed-in amp CLI, all of them or those matching a search query, keep a dated snapshot, and report the idle threads, what is new, updated or gone since the previous snapshot of the same query, and titles that repeat, without changing any thread.",
       arguments: RunArgsSchema,
       execute: async (args: RunArgs, context: MethodContext) => {
-        const items = await behaviour.run(args, context.globalArgs);
-        const result: Result = { args, items, ranAt: new Date().toISOString() };
-        const handle = await context.writeResource("result", "result", result);
-        return { dataHandles: [handle] };
+        context.logger?.info("Reading Amp threads", {});
+        const [reading] = await behaviour.run(args, context.globalArgs);
+        const ranAt = new Date().toISOString();
+        // Only a stub of `run` gives no reading.
+        const store = reading && await kept(context, reading.query);
+        const found = store
+          ? findings(args, reading, await store.read())
+          : { items: [], snapshot: null };
+        const result: Result = { args, ranAt, ...found };
+        // The answer first: if it can't be written, what is new stays new.
+        const dataHandles = [
+          await context.writeResource("result", "result", result),
+        ];
+        if (store) {
+          dataHandles.push(await store.write(reading));
+          context.logger?.info("Kept a snapshot of {count} threads", {
+            count: reading.threads.length,
+          });
+        }
+        return { dataHandles };
       },
     },
   },
