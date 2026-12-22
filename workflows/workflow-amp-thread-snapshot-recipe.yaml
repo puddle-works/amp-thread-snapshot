@@ -1,0 +1,35 @@
+id: fd90ce26-5bfc-4e50-8b2c-1c9d7ba0214f
+name: "@puddleworks/amp-thread-snapshot-recipe"
+description: "Answer the phrases agreed for amp-thread-snapshot."
+version: 1
+tags:
+  maxReruns: "3"
+  maxWallClock: "1m"
+  puddlerouterRecipe: '{"id":"amp-thread-snapshot","extension":"@puddleworks/amp-thread-snapshot","pattern":"^amp threads idle for (\\d{1,6}) days(?: ?[?.!]+)?$","dataName":"result","inputs":{"days":{"capture":1,"as":"int"}},"each":{"path":"items","line":"{TODO_field_of_each_item}"},"template":"One dated snapshot per run: the query, when it ran, and for each thread its ID, URL, title, last update, and message count and workspace tree when Amp gives them. With it, the comparison with the previous snapshot of the same query (new, updated, gone; the first run says there is none), the threads idle for the given days, oldest first, and groups of threads whose titles are the same after trimming and lower-casing. The answer lists the idle threads with title, URL and last update, then new and updated threads, then repeated titles. When no thread is idle that long, the answer is only \"No thread has been idle that long.\"; the snapshot still keeps the rest.\n{lines}","empty":"No thread has been idle that long.","source":{"url":"http://127.0.0.1:3002/requests/093ca8cf-61f7-48af-adbb-9c6388c7ede2","version":1}}'
+
+inputs:
+  type: object
+  properties:
+    days:
+      type: integer
+      description: "How many days without an update make a thread idle."
+  required:
+    - days
+
+jobs:
+  - name: main
+    description: "Run amp-thread-snapshot once for a phrase agreed for it."
+    dependsOn: []
+    weight: 0
+    steps:
+      - name: run
+        description: "One dated snapshot per run: the query, when it ran, and for each thread its ID, URL, title, last update, and message count and workspace tree when Amp gives them. With it, the comparison with the previous snapshot of the same query (new, updated, gone; the first run says there is none), the threads idle for the given days, oldest first, and groups of threads whose titles are the same after trimming and lower-casing. The answer lists the idle threads with title, URL and last update, then new and updated threads, then repeated titles. When no thread is idle that long, the answer is only \"No thread has been idle that long.\"; the snapshot still keeps the rest."
+        dependsOn: []
+        weight: 0
+        allowFailure: false
+        task:
+          type: model_method
+          modelIdOrName: amp-thread-snapshot-model
+          methodName: run
+          inputs:
+            days: ${{ inputs.days }}

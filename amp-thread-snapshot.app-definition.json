@@ -1,0 +1,7 @@
+{
+  "apiVersion": "puddleworks.dev/app-definition/v1",
+  "kind": "AppDefinition",
+  "extension": "@puddleworks/amp-thread-snapshot",
+  "workflow": "@puddleworks/amp-thread-snapshot",
+  "settings": []
+}

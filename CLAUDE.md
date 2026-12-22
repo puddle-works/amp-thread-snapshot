@@ -77,3 +77,98 @@ It holds one puddle: one extension with one bounded purpose.
 
 [adr]: https://github.com/puddle-works/puddleworks-apps/blob/main/docs/adr/ADR-004-one-repo-per-puddle.md
 [ui]: https://github.com/puddle-works/puddleworks-capture/blob/main/docs/adr/ADR-006-preact-on-the-server.md
+
+<!-- BEGIN puddleworks-factory app section -->
+# amp-thread-snapshot
+
+Amp thread snapshot and search. Built by puddleworks-factory from the app spec `amp-thread-snapshot`;
+the specification below was agreed before it was handed over.
+
+Spec: [where it was agreed](http://127.0.0.1:3002/requests/093ca8cf-61f7-48af-adbb-9c6388c7ede2), version 1, hash `5b7dc283705d4b94560253ede332d7c4c95c197d62a183855a9416a765458345`.
+
+## Bounded purpose
+
+List my Amp threads with the signed-in amp CLI, all of them or those matching a search query, keep a dated snapshot, and report the idle threads, what is new, updated or gone since the previous snapshot of the same query, and titles that repeat, without changing any thread.
+
+## Inputs (the run form)
+
+- `days` (integer, `7`) — How many days without an update make a thread idle.
+- `query` (string, empty) — An Amp search query, such as repo:github.com/owner/repo or a keyword. Empty means all my unarchived threads. My own unarchived threads are searched unless the query has its own author: or archived: filter.
+
+## Settings (set once per model instance)
+
+None.
+
+## Output
+
+One dated snapshot per run: the query, when it ran, and for each thread its ID, URL, title, last update, and message count and workspace tree when Amp gives them. With it, the comparison with the previous snapshot of the same query (new, updated, gone; the first run says there is none), the threads idle for the given days, oldest first, and groups of threads whose titles are the same after trimming and lower-casing. The answer lists the idle threads with title, URL and last update, then new and updated threads, then repeated titles. When no thread is idle that long, the answer is only "No thread has been idle that long."; the snapshot still keeps the rest.
+
+## Out of scope
+
+- Asking threads questions or reading their messages (read_thread, get_thread_status): the CLI does not offer them
+- Archiving, labelling or messaging threads (bulk archive is #121)
+- Following coordinator or parent links
+- Publishing the result as an artifact
+
+Anything on this list, or anything beyond the purpose above, needs a new
+spec. Do not add it here, and do not add permissions or secrets the
+settings above do not name.
+
+## Finishing the draft
+
+1. Replace the `run` stub in `extensions/models/amp_thread_snapshot.ts` with the
+   real behaviour. Keep the argument names: the workflow and the run form
+   depend on them.
+2. Give `ResultSchema.items` the shape of the output above, and add tests for
+   the behaviour to `extensions/models/amp_thread_snapshot_test.ts`. Leave the
+   generated tests as they are: they stub `run`, so they keep passing. Tests
+   of the behaviour call `run` directly with working settings.
+3. If the tests need permissions (`--allow-read`, `--allow-net`, …), add the
+   same flags to the "Test it" command in `README.md` and to the test commands
+   in `.github/workflows/ci.yml`, and, if the repo has a `Makefile`, to its
+   `test` target.
+4. `deno check` and `deno test` must pass before review.
+
+A web UI is Preact rendered on the server, written with `h()` in `.ts`,
+because the swamp registry rejects `.tsx`. The Factory's viewer works this
+way.
+
+## Recipe
+
+These phrases were agreed for this app:
+
+- "amp threads idle for 7 days": My unarchived Amp threads with no update for 7 days or more, oldest first, then the threads new and updated since the last snapshot, then any titles that repeat.
+- "amp threads idle for 14 days": The same with 14 days.
+
+`workflows/workflow-amp-thread-snapshot-recipe.yaml` sends them to `run`. To finish it:
+
+1. In its `puddlerouterRecipe` tag, set `each.line` to one line of the answer,
+   using fields of each item in `items`, like `{title}`, and make
+   `template` read as the answer should.
+2. You may widen `pattern`, but must not drop an example phrase.
+3. Readiness checks each phrase, and the build result reports how each went.
+
+A recipe calls one method, and has 10 s to answer before the router gives up on it.
+
+- If the entry point ends up with several steps, keep one method that does them
+  all by calling the code directly, and point the recipe at it. Never start
+  `swamp` on the same instance from a method: it waits on its own lock until it
+  fails.
+- If that takes too long, or a step belongs to another extension, add a method
+  that answers from the latest stored result (`context.readResource`), starts
+  nothing new, and says so when nothing has run yet. In the recipe workflow, set
+  `methodName`, and `dataName`, `each` and `template` to fit it.
+- If it needs free text, no recipe can call it: delete the file, take it out of
+  the manifest's `workflows:` and remove the manifest's `puddlerouter-recipe` label.
+  Readiness says so, and no example is reported.
+
+If the recipe's method changes nothing at all, add `effects-read` to the
+manifest's labels: the recipe then answers without asking first, and readiness
+runs it to time it. Otherwise readiness doesn't run it, so time it yourself on
+something safe.
+
+Whoever installs it needs the model instance `amp-thread-snapshot-model`.
+A collective other than `@puddleworks` also needs an `allow:` entry in their
+`puddlerouter.yaml`.
+
+<!-- END puddleworks-factory app section -->

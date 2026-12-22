@@ -1,0 +1,105 @@
+{
+  "format": "puddleworks.dev/outcome-spec/v1",
+  "request": {
+    "id": "093ca8cf-61f7-48af-adbb-9c6388c7ede2",
+    "title": "Amp thread snapshot and search",
+    "initialDescription": "Lists or searches Amp threads by query, label, window or topic, follows coordinator links and stores dated snapshots flagging changes, duplicates and stale threads.\n\nDredge found this in 12 agent sessions (Amp) and suggests a behavior named @puddleworks/amp-thread-snapshot. Scores out of 10: swampability 7.3, fun 5.5, enterprisiness 5.5. Both query Amp threads and return typed thread records..",
+    "currentProcess": "Done by hand in Amp sessions.",
+    "url": "http://127.0.0.1:3002/requests/093ca8cf-61f7-48af-adbb-9c6388c7ede2"
+  },
+  "specification": {
+    "version": 1,
+    "problemStatement": "To see where my Amp threads stand, I list and search them by hand (find_thread, amp threads list --json, get_thread_status for each of dozens of threads) and paste the result into a status document. Nothing records the previous survey, so I cannot see which threads are new, which went quiet, or which look like repeats. #136 asked for the same survey with status questions.",
+    "desiredOutcome": "A swamp behavior, @puddleworks/amp-thread-snapshot, that lists my Amp threads with the amp CLI, optionally filtered by a search query, stores a dated snapshot in swamp data, and answers what changed since the previous snapshot: new threads, threads updated, threads idle for N days or more, and threads with identical titles. A recipe answers \"amp threads idle for 7 days\" without calling a model.",
+    "scope": {
+      "in": [
+        "Listing my threads with amp threads list --json, or amp threads search --json when a query is given (the search DSL: author:, after:, archived:, repo: and keywords)",
+        "Per thread: ID, URL, title, last update, message count and workspace tree",
+        "A snapshot per run in swamp data, and a comparison with the previous snapshot: new, updated (more messages or a newer update time) and gone from the list",
+        "Idle threads: no update for N days or more (default 7)",
+        "Possible repeats: threads whose titles are the same after trimming and lower-casing"
+      ],
+      "out": [
+        "Asking threads questions or reading their messages (read_thread, get_thread_status): the CLI does not offer them",
+        "Archiving, labelling or messaging threads (bulk archive is #121)",
+        "Following coordinator or parent links",
+        "Publishing the result as an artifact"
+      ]
+    },
+    "constraints": [
+      "Read-only on Amp: it changes no thread",
+      "Answered without calling any model",
+      "Uses the signed-in amp CLI; no tokens are recorded"
+    ],
+    "assumptions": [
+      "The amp CLI is installed and signed in on the machine that runs it"
+    ],
+    "acceptanceCriteria": [
+      {
+        "id": "AC1",
+        "text": "Asked \"amp threads idle for 7 days\", it takes a snapshot and lists my unarchived threads with no update for 7 days or more, oldest first, with title, URL and last update"
+      },
+      {
+        "id": "AC2",
+        "text": "On a second run, it lists threads new since the previous snapshot and threads updated since"
+      },
+      {
+        "id": "AC3",
+        "text": "Threads with the same title are reported as possible repeats"
+      },
+      {
+        "id": "AC4",
+        "text": "With a query, only threads matching it are listed and compared"
+      },
+      {
+        "id": "AC5",
+        "text": "When no thread is idle that long, the answer is \"No thread has been idle that long.\""
+      },
+      {
+        "id": "AC6",
+        "text": "No thread changes because of a run"
+      }
+    ],
+    "recipe": {
+      "examples": [
+        {
+          "phrase": "amp threads idle for 7 days",
+          "answer": "My unarchived Amp threads with no update for 7 days or more, oldest first, then the threads new and updated since the last snapshot, then any titles that repeat."
+        },
+        {
+          "phrase": "amp threads idle for 14 days",
+          "answer": "The same with 14 days."
+        }
+      ],
+      "pieces": [
+        {
+          "name": "days",
+          "shape": "int"
+        }
+      ],
+      "whenEmpty": "No thread has been idle that long.",
+      "candidateExtensions": []
+    },
+    "effects": {
+      "kind": "read",
+      "changes": []
+    }
+  },
+  "agreement": {
+    "agreedBy": {
+      "name": "owner",
+      "email": ""
+    },
+    "agreedAt": "2026-11-30T16:49:30.232Z",
+    "specHash": "5b7dc283705d4b94560253ede332d7c4c95c197d62a183855a9416a765458345"
+  },
+  "participants": [
+    {
+      "role": "outcome_owner",
+      "name": "owner",
+      "email": ""
+    }
+  ],
+  "openQuestions": [],
+  "exportedAt": "2026-12-22T09:28:40.885Z"
+}
