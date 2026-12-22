@@ -3,7 +3,15 @@
  *
  * List my Amp threads with the signed-in amp CLI, all of them or those matching a search query, keep a dated snapshot, and report the idle threads, what is new, updated or gone since the previous snapshot of the same query, and titles that repeat, without changing any thread.
  *
- * Output: One dated snapshot per run: the query, when it ran, and for each thread its ID, URL, title, last update, and message count and workspace tree when Amp gives them. With it, the comparison with the previous snapshot of the same query (new, updated, gone; the first run says there is none), the threads idle for the given days, oldest first, and groups of threads whose titles are the same after trimming and lower-casing. The answer lists the idle threads with title, URL and last update, then new and updated threads, then repeated titles. When no thread is idle that long, the answer is only "No thread has been idle that long."; the snapshot still keeps the rest.
+ * Output: One dated snapshot per run: the query, when it ran, and for each
+ * thread its ID, URL, title, last update, and message count and workspace tree
+ * when Amp gives them. With it, the comparison with the previous snapshot of
+ * the same query (new, updated, gone; the first run says there is none), the
+ * threads idle for the given days, oldest first, and groups of threads whose
+ * titles are the same after trimming and lower-casing. The answer lists the
+ * idle threads with title, URL and last update, then new and updated threads,
+ * then repeated titles. When no thread is idle that long, the answer is only
+ * "No thread has been idle that long."; the snapshot still keeps the rest.
  *
  * Out of scope:
  * - Asking threads questions or reading their messages (read_thread, get_thread_status): the CLI does not offer them
@@ -51,7 +59,16 @@ export const RunArgsSchema = z.object({
 export type RunArgs = z.infer<typeof RunArgsSchema>;
 
 /**
- * One run's result. One dated snapshot per run: the query, when it ran, and for each thread its ID, URL, title, last update, and message count and workspace tree when Amp gives them. With it, the comparison with the previous snapshot of the same query (new, updated, gone; the first run says there is none), the threads idle for the given days, oldest first, and groups of threads whose titles are the same after trimming and lower-casing. The answer lists the idle threads with title, URL and last update, then new and updated threads, then repeated titles. When no thread is idle that long, the answer is only "No thread has been idle that long."; the snapshot still keeps the rest.
+ * One run's result. One dated snapshot per run: the query, when it ran, and
+ * for each thread its ID, URL, title, last update, and message count and
+ * workspace tree when Amp gives them. With it, the comparison with the
+ * previous snapshot of the same query (new, updated, gone; the first run says
+ * there is none), the threads idle for the given days, oldest first, and
+ * groups of threads whose titles are the same after trimming and lower-casing.
+ * The answer lists the idle threads with title, URL and last update, then new
+ * and updated threads, then repeated titles. When no thread is idle that long,
+ * the answer is only "No thread has been idle that long."; the snapshot still
+ * keeps the rest.
  */
 export const ResultSchema = z.object({
   args: RunArgsSchema,
@@ -233,7 +250,16 @@ export const model = {
   resources: {
     result: {
       description:
-        'One dated snapshot per run: the query, when it ran, and for each thread its ID, URL, title, last update, and message count and workspace tree when Amp gives them. With it, the comparison with the previous snapshot of the same query (new, updated, gone; the first run says there is none), the threads idle for the given days, oldest first, and groups of threads whose titles are the same after trimming and lower-casing. The answer lists the idle threads with title, URL and last update, then new and updated threads, then repeated titles. When no thread is idle that long, the answer is only "No thread has been idle that long."; the snapshot still keeps the rest.',
+        "One dated snapshot per run: the query, when it ran, and for each " +
+        "thread its ID, URL, title, last update, and message count and " +
+        "workspace tree when Amp gives them. With it, the comparison with the " +
+        "previous snapshot of the same query (new, updated, gone; the first run " +
+        "says there is none), the threads idle for the given days, oldest " +
+        "first, and groups of threads whose titles are the same after trimming " +
+        "and lower-casing. The answer lists the idle threads with title, URL " +
+        "and last update, then new and updated threads, then repeated titles. " +
+        'When no thread is idle that long, the answer is only "No thread has ' +
+        'been idle that long."; the snapshot still keeps the rest.',
       schema: ResultSchema,
       lifetime: "infinite" as const,
       garbageCollection: 20,
